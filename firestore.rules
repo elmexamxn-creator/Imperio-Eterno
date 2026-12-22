@@ -1,0 +1,297 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ─── Primitive Helpers ──────────────────────────────────────────────
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidColor(color) {
+      return color is string && color.size() <= 16 && color.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isValidNumberRange(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    // ─── Entity Validation Blueprints ───────────────────────────────────
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'bannerColor', 'gold', 'lordLevel', 'lordXp',
+          'skillPoints', 'skills', 'equipped', 'inventory', 'gems',
+          'lastRecruiterClaimMs', 'lastEconomyTickMs', 'realmId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'bannerColor', 'gold', 'lordLevel', 'lordXp',
+          'skillPoints', 'skills', 'equipped', 'inventory', 'gems',
+          'lastRecruiterClaimMs', 'lastEconomyTickMs', 'realmId', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 64
+        && isValidColor(data.bannerColor)
+        && isValidNumberRange(data.gold, 0, 1000000000000)
+        && isValidNumberRange(data.lordLevel, 1, 500)
+        && isValidNumberRange(data.lordXp, 0, 1000000000)
+        && isValidNumberRange(data.skillPoints, 0, 1000)
+        && data.skills is map
+        && data.skills.keys().hasAll(['attack', 'defense', 'recruiter', 'gold', 'speed'])
+        && data.skills.keys().hasOnly(['attack', 'defense', 'recruiter', 'gold', 'speed'])
+        && data.equipped is map
+        && data.inventory is list && data.inventory.size() <= 60
+        && data.gems is list && data.gems.size() <= 40
+        && isValidNumberRange(data.lastRecruiterClaimMs, 0, 9999999999999)
+        && isValidNumberRange(data.lastEconomyTickMs, 0, 9999999999999)
+        && isValidId(data.realmId)
+        && data.realmId == 'realm_alpha';
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() <= 160;
+    }
+
+    function isValidCity(data) {
+      return data.keys().hasAll([
+          'id', 'realmId', 'name', 'x', 'y', 'level', 'ownerId', 'ownerName',
+          'ownerColor', 'troops', 'goldPerHour', 'troopsPerHour', 'defenseBonus',
+          'isCapital', 'connections', 'lastTickMs', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'realmId', 'name', 'x', 'y', 'level', 'ownerId', 'ownerName',
+          'ownerColor', 'troops', 'goldPerHour', 'troopsPerHour', 'defenseBonus',
+          'isCapital', 'connections', 'lastTickMs', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.realmId)
+        && data.realmId == 'realm_alpha'
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 64
+        && isValidNumberRange(data.x, 0, 4000)
+        && isValidNumberRange(data.y, 0, 4000)
+        && isValidNumberRange(data.level, 1, 500)
+        && isValidId(data.ownerId)
+        && data.ownerName is string && data.ownerName.size() > 0 && data.ownerName.size() <= 64
+        && isValidColor(data.ownerColor)
+        && isValidNumberRange(data.troops, 0, 1000000000000)
+        && isValidNumberRange(data.goldPerHour, 0, 1000000000)
+        && isValidNumberRange(data.troopsPerHour, 0, 1000000000)
+        && isValidNumberRange(data.defenseBonus, 0, 300)
+        && data.isCapital is bool
+        && data.connections is list && data.connections.size() <= 10
+        && (data.connections.size() == 0 || data.connections[0] is string)
+        && isValidNumberRange(data.lastTickMs, 0, 9999999999999);
+    }
+
+    function isValidMarch(data) {
+      return data.keys().hasAll([
+          'id', 'realmId', 'ownerId', 'ownerName', 'ownerColor',
+          'sourceCityId', 'targetCityId', 'troops', 'attackBonus',
+          'startAtMs', 'arrivalAtMs', 'type', 'status', 'outcome',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'realmId', 'ownerId', 'ownerName', 'ownerColor',
+          'sourceCityId', 'targetCityId', 'troops', 'attackBonus',
+          'startAtMs', 'arrivalAtMs', 'type', 'status', 'outcome',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.realmId)
+        && data.realmId == 'realm_alpha'
+        && isValidId(data.ownerId)
+        && data.ownerName is string && data.ownerName.size() > 0 && data.ownerName.size() <= 64
+        && isValidColor(data.ownerColor)
+        && isValidId(data.sourceCityId)
+        && isValidId(data.targetCityId)
+        && data.sourceCityId != data.targetCityId
+        && isValidNumberRange(data.troops, 1, 1000000000000)
+        && isValidNumberRange(data.attackBonus, 0, 1000)
+        && isValidNumberRange(data.startAtMs, 0, 9999999999999)
+        && isValidNumberRange(data.arrivalAtMs, data.startAtMs, 9999999999999)
+        && data.type in ['attack', 'reinforce']
+        && data.status in ['marching', 'resolved']
+        && data.outcome is string && data.outcome.size() <= 32;
+    }
+
+    function isValidSeason(data) {
+      return data.keys().hasAll(['id', 'title', 'endsAtMs', 'status'])
+        && data.keys().hasOnly(['id', 'title', 'endsAtMs', 'status'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 80
+        && isValidNumberRange(data.endsAtMs, 0, 9999999999999)
+        && data.status in ['active', 'ended'];
+    }
+
+    function isValidSeasonEntry(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'bannerColor', 'kingdomPoints',
+          'citiesCount', 'totalTroops', 'league', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'bannerColor', 'kingdomPoints',
+          'citiesCount', 'totalTroops', 'league', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 64
+        && isValidColor(data.bannerColor)
+        && isValidNumberRange(data.kingdomPoints, 0, 1000000000)
+        && isValidNumberRange(data.citiesCount, 0, 500)
+        && isValidNumberRange(data.totalTroops, 0, 1000000000000)
+        && data.league in ['Bronce', 'Plata', 'Oro', 'Diamante'];
+    }
+
+    // ─── /users/{userId} (Sin PII, solo dueño) ──────────────────────────
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().realmId == existing().realmId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['gold', 'lastEconomyTickMs', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['gold', 'lordXp', 'lordLevel', 'skillPoints', 'lastEconomyTickMs', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['lordXp', 'lordLevel', 'skillPoints', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['skills', 'skillPoints', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['equipped', 'inventory', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['lastRecruiterClaimMs', 'updatedAt'])
+        );
+      allow delete: if false;
+
+      // Subcolección aislada para PII (correo electrónico)
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if false;
+        allow create, update: if isValidId(userId)
+          && isValidId(docId)
+          && isOwner(userId)
+          && docId == 'info'
+          && isValidUserPrivateInfo(incoming())
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+    }
+
+    // ─── /cities/{cityId} (Mapa continental compartido) ────────────────
+    match /cities/{cityId} {
+      allow get: if isValidId(cityId) && isSignedIn() && existing().realmId == 'realm_alpha';
+      allow list: if isSignedIn() && resource.data.realmId == 'realm_alpha';
+      allow create: if isValidId(cityId)
+        && isSignedIn()
+        && isValidCity(incoming())
+        && incoming().id == cityId
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(cityId)
+        && isSignedIn()
+        && isValidCity(incoming())
+        && incoming().id == existing().id
+        && incoming().realmId == existing().realmId
+        && incoming().x == existing().x
+        && incoming().y == existing().y
+        && incoming().isCapital == existing().isCapital
+        && incoming().updatedAt == request.time
+        && (
+          // Acción: Subir nivel de ciudad propia
+          (existing().ownerId == request.auth.uid
+            && incoming().ownerId == existing().ownerId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['level', 'goldPerHour', 'troopsPerHour', 'defenseBonus', 'updatedAt'])) ||
+          // Acción: Despacho de tropas o reclutamiento en ciudad propia
+          (existing().ownerId == request.auth.uid
+            && incoming().ownerId == existing().ownerId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['troops', 'lastTickMs', 'updatedAt'])) ||
+          // Acción: Resolución de combate / conquista sobre ciudad objetivo
+          (incoming().diff(existing()).affectedKeys().hasOnly(['ownerId', 'ownerName', 'ownerColor', 'troops', 'lastTickMs', 'updatedAt'])) ||
+          // Acción: Actualización de guarnición tras defensa / refuerzo
+          (incoming().diff(existing()).affectedKeys().hasOnly(['troops', 'lastTickMs', 'updatedAt'])) ||
+          // Acción: Reinicio explícito de mapa de prueba
+          (incoming().diff(existing()).affectedKeys().hasOnly(['level', 'ownerId', 'ownerName', 'ownerColor', 'troops', 'goldPerHour', 'troopsPerHour', 'defenseBonus', 'lastTickMs', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // ─── /marches/{marchId} (Marchas en tiempo real) ───────────────────
+    match /marches/{marchId} {
+      allow get: if isValidId(marchId) && isSignedIn() && existing().realmId == 'realm_alpha';
+      allow list: if isSignedIn() && resource.data.realmId == 'realm_alpha';
+      allow create: if isValidId(marchId)
+        && isSignedIn()
+        && isValidMarch(incoming())
+        && incoming().id == marchId
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'marching'
+        && incoming().outcome == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/cities/$(incoming().sourceCityId))
+        && exists(/databases/$(database)/documents/cities/$(incoming().targetCityId));
+      allow update: if isValidId(marchId)
+        && isSignedIn()
+        && isValidMarch(incoming())
+        && existing().status == 'marching'
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().realmId == existing().realmId
+        && incoming().sourceCityId == existing().sourceCityId
+        && incoming().targetCityId == existing().targetCityId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().status == 'resolved'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'outcome', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ─── /seasons/{seasonId} y tabla de clasificación ──────────────────
+    match /seasons/{seasonId} {
+      allow get: if isValidId(seasonId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.status in ['active', 'ended'];
+      allow create: if isValidId(seasonId) && isSignedIn() && isValidSeason(incoming());
+      allow update, delete: if false;
+
+      match /entries/{userId} {
+        allow get: if isValidId(seasonId) && isValidId(userId) && isSignedIn();
+        allow list: if isSignedIn() && resource.data.kingdomPoints >= 0;
+        allow create, update: if isValidId(seasonId)
+          && isValidId(userId)
+          && isOwner(userId)
+          && isValidSeasonEntry(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+    }
+  }
+}

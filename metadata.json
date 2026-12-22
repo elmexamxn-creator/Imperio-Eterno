@@ -1,0 +1,6 @@
+{
+  "name": "Imperio Eterno",
+  "description": "Juego web MMORTS de estrategia y conquista en tiempo real con mapa interactivo, gestión RPG del Señor, ligas por temporada y sincronización en vivo con Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
